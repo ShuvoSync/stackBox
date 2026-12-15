@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>stackBox — Modular Container Workspace</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex">
+  <aside class="w-64 bg-slate-900 border-r border-slate-800 p-5 flex flex-col justify-between">
+    <div>
+      <div class="text-xl font-bold tracking-tight text-emerald-400 mb-6">stackBox</div>
+      <nav class="space-y-2 text-sm">
+        <a href="/" class="block px-3 py-2 rounded-lg bg-slate-800 text-white font-medium">
+          Workspace &amp; Vault
+        </a>
+        <div class="pt-4 pb-1 text-xs uppercase tracking-wider text-slate-400">Active Modules</div>
+        {% if active_modules %}
+          {% for slug in active_modules %}
+            <a href="/{{ slug }}/" class="block px-3 py-1.5 rounded-lg text-emerald-300 hover:bg-slate-800">
+              /{{ slug }}/
+            </a>
+          {% endfor %}
+        {% else %}
+          <p class="px-3 py-1.5 text-xs text-slate-500">No modules installed</p>
+        {% endif %}
+      </nav>
+    </div>
+    <div class="text-xs text-slate-400 border-t border-slate-800 pt-3">
+      Runtime: <span class="text-emerald-400 font-semibold">OCI Container</span>
+    </div>
+  </aside>
+
+  <main class="flex-1 p-8 space-y-8 max-w-6xl">
+    <header class="flex items-center justify-between border-b border-slate-800 pb-4">
+      <div>
+        <h1 class="text-2xl font-bold">Default Feature: Snippet &amp; Command Vault</h1>
+        <p class="text-sm text-slate-400">
+          Save commands and snippets immediately on startup; validate and manage isolated container modules below.
+        </p>
+      </div>
+      <span class="px-3 py-1 rounded-full text-xs bg-emerald-950 text-emerald-300 border border-emerald-800">
+        {{ active_modules | length }} Active Modules
+      </span>
+    </header>
+
+    {% if error %}
+      <div class="bg-rose-950 border border-rose-800 text-rose-200 px-4 py-3 rounded-lg text-sm">
+        Manifest Validation Error: {{ error }}
+      </div>
+    {% endif %}
+
+    <section class="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
+      <form method="post" action="/vault/add" class="flex flex-wrap gap-3">
+        <input
+          name="label"
+          placeholder="Snippet title (e.g. Inspect Network)"
+          required
+          class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm flex-1 min-w-44"
+        />
+        <input
+          name="snippet"
+          placeholder="Command or note..."
+          required
+          class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm flex-[2] min-w-60"
+        />
+        <button
+          type="submit"
+          class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold px-4 py-2 rounded-lg text-sm"
+        >
+          Save
+        </button>
+      </form>
+
+      <div class="divide-y divide-slate-800">
+        {% for item in snippets %}
+          <div class="py-3 flex items-center justify-between gap-4">
+            <div>
+              <div class="text-sm font-semibold text-slate-200">{{ item.label }}</div>
+              <code class="text-xs text-emerald-300 bg-slate-950 px-2 py-1 rounded mt-1 inline-block">
+                {{ item.snippet }}
+              </code>
+            </div>
+            <button
+              type="button"
+              data-copy="{{ item.snippet }}"
+              onclick="copySnippet(this)"
+              class="text-xs px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200"
+            >
+              Copy
+            </button>
+          </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="space-y-4">
+      <h2 class="text-xl font-bold">Pluggable Short Modules</h2>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {% for m in modules %}
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col justify-between space-y-4">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="font-semibold text-lg text-white">{{ m.name }}</h3>
+                <span
+                  class="text-xs px-2 py-0.5 rounded {{ 'bg-emerald-950 text-emerald-300' if m.installed else ('bg-rose-950 text-rose-300' if not m.valid else 'bg-slate-800 text-slate-400') }}"
+                >
+                  {{ m.health }}
+                </span>
+              </div>
+              <p class="text-sm text-slate-400">
+                {% if m.valid %}
+                  Port {{ m.port }} · Health <code class="text-slate-300">{{ m.health_path }}</code>
+                {% else %}
+                  <span class="text-rose-400">{{ m.error }}</span>
+                {% endif %}
+              </p>
+            </div>
+
+            <div class="flex items-center justify-between pt-2 border-t border-slate-800">
+              {% if m.installed %}
+                <a href="/{{ m.name }}/" class="text-sm text-emerald-400 hover:underline font-medium">
+                  Open App →
+                </a>
+                <form method="post" action="/modules/remove">
+                  <input type="hidden" name="slug" value="{{ m.name }}" />
+                  <button
+                    type="submit"
+                    class="text-xs px-3 py-1.5 rounded bg-rose-950 hover:bg-rose-900 text-rose-200 border border-rose-800"
+                  >
+                    Remove
+                  </button>
+                </form>
+              {% else %}
+                <span class="text-xs text-slate-500">
+                  {% if m.valid %}Port {{ m.port }}{% else %}Invalid manifest{% endif %}
+                </span>
+                <form method="post" action="/modules/add">
+                  <input type="hidden" name="slug" value="{{ m.name }}" />
+                  <button
+                    type="submit"
+                    {% if not m.valid %}disabled{% endif %}
+                    class="text-xs px-3 py-1.5 rounded bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-semibold"
+                  >
+                    Add Module
+                  </button>
+                </form>
+              {% endif %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </section>
+  </main>
+
+  <script>
+    function copySnippet(btn) {
+      navigator.clipboard.writeText(btn.dataset.copy);
+      const prev = btn.textContent;
+      btn.textContent = "Copied";
+      setTimeout(() => (btn.textContent = prev), 1200);
+    }
+  </script>
+</body>
+</html>
