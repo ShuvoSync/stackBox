@@ -1,186 +1,222 @@
 # stackBox
 
-**A self-service, runtime-agnostic micro-app workspace and container orchestrator.**
+stackBox is a simple local workspace for running small container apps from a browser dashboard.
 
-`stackBox` launches an immediate developer control center equipped with a persistent **Snippet & Command Vault** alongside an automated container lifecycle controller. From a single dark-mode dashboard, you can validate, build, attach, health-check, and tear down isolated micro-apps on a shared bridge network—dynamically updating Nginx reverse-proxy routes without restarting the core service.
+No Docker commands are needed to use the dashboard. You only use one launcher once to start stackBox.
 
----
+## Start in 3 steps
 
-## Core Capabilities
+### 1. Install Podman
 
-- **Default Workspace Feature (Snippet & Command Vault):** Ready immediately upon startup to store, persist, and 1-click copy frequently used container commands, curl requests, and operational notes.
-- **Manifest-Driven Module Validation (`manifest.yaml`):** Automatically discovers modules under `modules/` and validates their `name`, `port`, and `health_path` before permitting container builds or proxy routing.
-- **Shared Base Image Optimization:** Pre-builds a lightweight Python runtime base (`localhost/stackbox-module-base:latest`) so individual micro-apps build in seconds by copying only their application entrypoint.
-- **Non-Blocking Container Lifecycle Management:** Uses async execution (`FastAPI` + `asyncio.to_thread`) and atomic state persistence to build images, start isolated containers, probe `/health` endpoints concurrently, and purge containers/images cleanly upon removal.
-- **Dynamic Reverse-Proxy Routing:** Rewrites and hot-reloads Nginx upstream routes (`/{module-name}/`) with HTTP/1.1 keepalive support and zero core downtime.
-- **Runtime-Agnostic OCI Design:** Works seamlessly with **Podman**, **Docker**, or any OCI-compatible container engine via configurable socket mounting (`CONTAINER_SOCKET`).
+On Fedora/RHEL:
 
----
-
-## System Architecture
-
-```text
-                        ┌───────────────────────────────────────┐
-                        │           Client Browser              │
-                        │        http://localhost:8080          │
-                        └───────────────────┬───────────────────┘
-                                            │
-                                            ▼
-                        ┌───────────────────────────────────────┐
-                        │      Nginx Edge Proxy (Port 80)       │
-                        │   /              ──► Controller       │
-                        │   /{module}/     ──► Dynamic Routes   │
-                        └─────────┬─────────────────┬───────────┘
-                                  │                 │
-         ┌────────────────────────▼───┐         ┌───▼────────────────────────┐
-         │     stackBox Controller    │         │   Isolated Module Containers │
-         │  - FastAPI + Jinja2 UI     │         │  - quick-notes  (:8001)    │
-         │  - Snippet & Command Vault │◄───────►│  - json-formatter (:8002)  │
-         │  - Manifest Validator      │  Health │  - expense-tracker (:8003) │
-         │  - Container Socket Client │  Probes └────────────────────────────┘
-         └──────────────┬─────────────┘
-                        │  Builds / Runs / Purges via Container Socket
-                        ▼
-         ┌────────────────────────────┐
-         │   OCI Container Runtime    │
-         │  (Podman / Docker / etc.)  │
-         └────────────────────────────┘
+```bash
+sudo dnf install podman podman-compose
 ```
 
----
+On Ubuntu/Debian:
 
-## Project Structure
-
-```text
-stackBox/
-├── compose.yaml                 # Multi-service orchestration & bridge network
-├── proxy/
-│   └── routes.conf              # Nginx gateway config with dynamic route markers
-├── controller/
-│   ├── Containerfile            # Controller image definition
-│   ├── requirements.txt         # FastAPI, Jinja2, HTTPX, PyYAML
-│   ├── server.py                # Async controller, manifest validator & proxy sync
-│   ├── state/                   # Persisted JSON state (vault & active modules)
-│   └── templates/
-│       └── dashboard.html       # Dark-mode Tailwind CSS control center UI
-└── modules/
-    ├── base/
-    │   ├── Containerfile        # Shared Python + FastAPI base layer
-    │   └── requirements.txt
-    ├── quick-notes/
-    │   ├── Containerfile
-    │   ├── manifest.yaml
-    │   └── service.py
-    ├── json-formatter/
-    │   ├── Containerfile
-    │   ├── manifest.yaml
-    │   └── service.py
-    └── expense-tracker/
-        ├── Containerfile
-        ├── manifest.yaml
-        └── service.py
+```bash
+sudo apt update
+sudo apt install podman podman-compose
 ```
 
----
+Check that it installed:
 
-## Module Contract (`manifest.yaml`)
+```bash
+podman --version
+podman-compose --version
+```
 
-Every pluggable micro-app placed in `modules/<module-name>/` must include a `Containerfile` and a `manifest.yaml` file adhering to this schema:
+### 2. Start stackBox
+
+Open a terminal in this folder and run:
+
+```bash
+chmod +x start-stackbox.sh stop-stackbox.sh
+./start-stackbox.sh
+```
+
+The launcher:
+
+- enables the Podman service
+- builds the shared module image
+- starts the dashboard and Nginx proxy
+- opens <http://localhost:8080>
+
+You can also copy `stackBox.desktop` to your desktop or application menu and double-click it.
+
+### 3. Use the dashboard
+
+1. Open <http://localhost:8080>.
+2. Add a command or note to the **Snippet and Command Vault**.
+3. Click **Add Module** below an example app.
+4. Wait until the card says **Healthy**.
+5. Click **Open App**.
+
+Example apps:
+
+- <http://localhost:8080/quick-notes/>
+- <http://localhost:8080/json-formatter/>
+- <http://localhost:8080/expense-tracker/>
+
+These three example apps are available in the dashboard but are not running by default. Add only the apps you want, and remove them again at any time.
+
+## Stop stackBox
+
+Double-click or run:
+
+```bash
+./stop-stackbox.sh
+```
+
+This stops the core containers but keeps saved notes and module state.
+
+## If something does not start
+
+### Port 8080 is occupied
+
+Change `"8080:80"` in `compose.yaml` to another host port, for example `"9090:80"`.
+
+Start again:
+
+```bash
+./start-stackbox.sh
+```
+
+Open the new URL, such as <http://localhost:9090>.
+
+### Podman is not allowed
+
+Make sure Podman works for your current user:
+
+```bash
+systemctl --user enable --now podman.socket
+podman ps
+```
+
+Do not run the app as root. The launcher uses a rootless Podman socket.
+
+### The dashboard opens but a module fails
+
+Open the dashboard and use **Remove** if the module is partially installed, then add it again.
+
+Useful Podman checks:
+
+```bash
+podman ps
+podman logs stackbox-controller
+podman logs stackbox-edge-proxy
+```
+
+## What the UI controls
+
+In the browser dashboard you can:
+
+- save and copy snippets
+- add modules
+- view module health
+- open modules
+- remove modules
+- update Nginx routes automatically
+
+No terminal commands are required after `start-stackbox.sh` has started stackBox.
+
+## How it works
+
+```text
+Browser
+  |
+  v
+Nginx at http://localhost:8080
+  |-- /                 -> stackBox dashboard
+  `-- /module-name/     -> module container
+
+stackBox controller
+  |-- validates manifests
+  |-- builds module images
+  |-- starts module containers
+  |-- checks health
+  `-- updates Nginx routes
+```
+
+The core containers use this network:
+
+```text
+stackbox-net
+  |-- stackbox-controller
+  |-- stackbox-edge-proxy
+  `-- active module containers
+```
+
+## Add a module
+
+Create `modules/<module-name>/` with:
+
+- `manifest.yaml`
+- `Containerfile`
+- `service.py`
+
+Example manifest:
 
 ```yaml
-name: quick-notes      # Must match the folder slug ([a-z0-9-]+)
-port: 8001             # Internal container port (1024 - 65535)
-health_path: /health   # HTTP endpoint returning 200 OK for live telemetry
+name: uuid-gen
+port: 8004
+health_path: /health
 ```
 
-If a module is missing `manifest.yaml`, declares a mismatched `name`, uses an invalid port, or omits a leading `/` in `health_path`, `stackBox` blocks the build and surfaces a clear validation error banner in the dashboard.
-## Quickstart
+Rules:
 
-### 1. Clone the Repository
+- the folder name must exactly match `name`
+- use lowercase letters, numbers, and hyphens
+- port must be from `1024` to `65535`
+- health path must start with `/`
+
+Example Containerfile:
+
+```dockerfile
+FROM localhost/stackbox-module-base:latest
+WORKDIR /app
+COPY service.py .
+CMD ["uvicorn", "service:app", "--host", "0.0.0.0", "--port", "8004"]
+```
+
+Refresh the dashboard and click **Add Module**.
+
+## Persistent data
+
+- `controller/state/vault.json`: saved notes and commands
+- `controller/state/installed_modules.json`: active module metadata
+- `proxy/routes.conf`: Nginx route configuration
+
+## Advanced Make commands
+
+The launcher is recommended. These commands are also available:
 
 ```bash
-git clone [https://github.com/your-username/stackBox.git](https://github.com/your-username/stackBox.git)
-cd stackBox
+make help
+make up
+make down
+make restart
+make logs
+make clean
 ```
 
-### 2. Build the Shared Module Base Image
+`make clean` removes modules, images, saved state, and temporary files.
 
-Pre-build the shared Python runtime base once so adding modules skips dependency downloads:
+## Good for
 
-```bash
-# Using Podman
-podman build -f modules/base/Containerfile -t localhost/stackbox-module-base:latest modules/base
+- learning container workflows
+- testing small FastAPI apps
+- local demos
+- developing a browser-based module dashboard
 
-# Or using Docker / any OCI builder
-docker build -f modules/base/Containerfile -t localhost/stackbox-module-base:latest modules/base
-```
+## Not ready for
 
-### 3. Start stackBox
+- public hosting
+- production authentication
+- multi-user access
+- secrets management
+- high-security workloads
 
-Point `CONTAINER_SOCKET` to your active container engine socket and launch the stack:
-
-```bash
-# With Podman (rootless)
-systemctl --user enable --now podman.socket
-CONTAINER_SOCKET=/run/user/$(id -u)/podman/podman.sock podman compose up -d --build
-
-# Or with Docker / other OCI socket
-CONTAINER_SOCKET=/var/run/docker.sock docker compose up -d --build
-```
-
-Open **`http://localhost:8080/`** in your browser.
-
----
-
-## How the Container Lifecycle Works
-
-1. **Startup:** `edge-proxy` (Nginx) and `controller` (FastAPI) boot on the isolated `stackbox-net` bridge network. The **Snippet & Command Vault** is immediately usable.
-2. **Add Module:** Clicking **Add Module** validates `manifest.yaml`, builds `localhost/stackbox-<name>:latest` on top of the shared base image, launches the container on `stackbox-net`, atomically updates `proxy/routes.conf`, and hot-reloads Nginx (`nginx -s reload`).
-3. **Health Telemetry:** On dashboard refresh, the controller probes every active module's `health_path` concurrently (`asyncio.gather`) and displays live `Healthy` or `Unreachable` badges.
-4. **Remove & Purge:** Clicking **Remove** stops and deletes the running container (`rm -f`), removes its image (`rmi -f`), strips its route block from Nginx, and reloads the proxy cleanly.
-
----
-
-## Adding Your Own Custom Module
-
-Create a new directory under `modules/` (for example, `modules/uuid-gen/`) containing three files:
-
-1. **`manifest.yaml`**
-   ```yaml
-   name: uuid-gen
-   port: 8004
-   health_path: /health
-   ```
-2. **`Containerfile`**
-   ```dockerfile
-   FROM localhost/stackbox-module-base:latest
-   WORKDIR /app
-   COPY service.py .
-   CMD ["uvicorn", "service:app", "--host", "0.0.0.0", "--port", "8004"]
-   ```
-3. **`service.py`**
-   ```python
-   import uuid
-   from fastapi import FastAPI
-
-   app = FastAPI()
-
-   @app.get("/")
-   def generate():
-       return {"uuid": str(uuid.uuid4())}
-
-   @app.get("/health")
-   def health():
-       return {"status": "ok"}
-   ```
-
-Refresh `http://localhost:8080/`—your new module will appear automatically in the dashboard ready to install.
-
----
-
-## Tech Stack
-
-- **Control Plane & Micro-Apps:** Python 3.12, FastAPI, Uvicorn, HTTPX, PyYAML
-- **UI & Templates:** Jinja2, Tailwind CSS
-- **Reverse Proxy:** Nginx (Alpine) with dynamic location injection and zero-downtime reloads
-- **Container Orchestration:** OCI-compliant runtimes (Podman / Docker), Compose, Bridge Networking
+For now, run stackBox only on a trusted local machine.

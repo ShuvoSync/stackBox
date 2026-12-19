@@ -115,7 +115,7 @@ async def probe_health(
 
 def _run_container_sync(args: list[str], check: bool = True) -> subprocess.CompletedProcess:
     return subprocess.run(
-        ["podman", "--remote", *args],
+        ["podman", *args],
         check=check,
         capture_output=True,
         text=True,
@@ -131,19 +131,43 @@ def _render_routes_content(installed: dict) -> str:
     for slug, meta in installed.items():
         port = meta["port"]
         locations.append(
-            f"""        location /{slug}/ {{
-            proxy_pass http://{slug}:{port}/;
-            proxy_http_version 1.1;
-            proxy_set_header Connection "";
-            proxy_set_header Host $host;
-            proxy_set_header X-Real-IP $remote_addr;
-        }}"""
+            f"""    location /{slug}/ {{
+        proxy_pass http://{slug}:{port}/;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }}"""
         )
     raw = PROXY_CONF.read_text()
-    start = "        # STACKBOX_MODULES_START"
-    end = "        # STACKBOX_MODULES_END"
-    pattern = re.compile(rf"{re.escape(start)}.*?{re.escape(end)}", re.DOTALL)
-    return pattern.sub(f"{start}\n" + "\n".join(locations) + f"\n{end}", raw)
+    start_marker = "# STACKBOX_MODULES_START"
+    end_marker = "# STACKBOX_MODULES_END"
+    start_marker_index = raw.find(start_marker)
+    end_marker_index = raw.find(end_marker)
+
+    if start_marker_index == -1 or end_marker_index == -1:
+        closing_brace = raw.rfind("\n}")
+        if closing_brace == -1:
+            raise ValueError("Proxy route markers are missing.")
+        marker_block = (
+            f"\n    {start_marker}\n"
+            + "\n".join(locations)
+            + f"\n    {end_marker}"
+        )
+        return raw[:closing_brace] + marker_block + raw[closing_brace:]
+
+    start_line_start = raw.rfind("\n", 0, start_marker_index) + 1
+    end_line_start = raw.rfind("\n", 0, end_marker_index) + 1
+    end_line_end = raw.find("\n", end_marker_index)
+    if end_line_end == -1:
+        end_line_end = len(raw)
+
+    marker_block = (
+        f"    {start_marker}\n"
+        + "\n".join(locations)
+        + f"\n    {end_marker}"
+    )
+    return raw[:start_line_start] + marker_block + raw[end_line_end:]
 
 
 def _write_and_reload_proxy_sync(content: str) -> None:
@@ -151,12 +175,40 @@ def _write_and_reload_proxy_sync(content: str) -> None:
     tmp_conf = PROXY_CONF.with_suffix(".conf.tmp")
     tmp_conf.write_text(content)
     os.replace(tmp_conf, PROXY_CONF)
-    _run_container_sync(["exec", PROXY_CONTAINER, "nginx", "-s", "reload"])
+
+
+def _recreate_proxy_sync() -> None:
+    host_proxy_conf = (
+        f"{HOST_STACKBOX_DIR}/proxy/routes.conf"
+        if HOST_STACKBOX_DIR
+        else str(PROXY_CONF)
+    )
+    _run_container_sync(["rm", "-f", PROXY_CONTAINER], check=False)
+    _run_container_sync(
+        [
+            "run",
+            "-d",
+            "--name",
+            PROXY_CONTAINER,
+            "-p",
+            "8080:80",
+            "-v",
+            f"{host_proxy_conf}:/etc/nginx/conf.d/default.conf:Z",
+            "--network",
+            CONTAINER_NETWORK,
+            "docker.io/library/nginx:alpine",
+        ]
+    )
 
 
 async def rebuild_proxy_routes(installed: dict) -> None:
     updated = _render_routes_content(installed)
     await asyncio.to_thread(_write_and_reload_proxy_sync, updated)
+    async def recreate_after_response() -> None:
+        await asyncio.sleep(0.5)
+        await asyncio.to_thread(_recreate_proxy_sync)
+
+    asyncio.create_task(recreate_after_response())
 
 
 async def reconcile_state_on_startup() -> None:
@@ -174,6 +226,7 @@ async def reconcile_state_on_startup() -> None:
     reconciled = {
         slug: meta for slug, meta in installed.items() if slug in existing_containers
     }
+
     if reconciled != installed:
         write_store(STATE_FILE, reconciled)
 
@@ -195,8 +248,6 @@ templates = Jinja2Templates(directory="templates")
 
 
 def module_context_path(slug: str) -> str:
-    if HOST_STACKBOX_DIR:
-        return f"{HOST_STACKBOX_DIR}/modules/{slug}"
     return str(MODULES_DIR / slug)
 
 

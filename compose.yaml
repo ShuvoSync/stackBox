@@ -12,6 +12,8 @@ services:
       - controller
 
   controller:
+    security_opt:
+      - label=disable
     build:
       context: ./controller
       dockerfile: Containerfile

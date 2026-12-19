@@ -208,6 +208,10 @@ cython_debug/
 # Temporary file for partial code execution
 tempCodeRunnerFile.py
 
+# stackBox runtime state
+controller/state/*.json
+controller/state/*.tmp
+
 # Ruff stuff:
 .ruff_cache/
 
