@@ -59,8 +59,9 @@ Example apps:
 - <http://localhost:8080/quick-notes/>
 - <http://localhost:8080/json-formatter/>
 - <http://localhost:8080/expense-tracker/>
+- <http://localhost:8080/url-shortener/>
 
-These three example apps are available in the dashboard but are not running by default. Add only the apps you want, and remove them again at any time.
+These example apps are available in the dashboard but are not running by default. Add only the apps you want, and remove them again at any time.
 
 ## Stop stackBox
 

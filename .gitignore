@@ -211,6 +211,7 @@ tempCodeRunnerFile.py
 # stackBox runtime state
 controller/state/*.json
 controller/state/*.tmp
+modules/*/data/
 
 # Ruff stuff:
 .ruff_cache/
