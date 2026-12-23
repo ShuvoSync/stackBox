@@ -140,7 +140,7 @@ def build_pdf(blocks: list[tuple[str, str]]) -> bytes:
     total = len(pages)
     for index, ops in enumerate(pages, start=1):
         ops.append(
-            f"BT /F1 8 Tf 1 0 0 1 {margin} 30 Tm (stackBox PDF Notes - Page {index} of {total}) Tj ET"
+            f"BT /F1 8 Tf 1 0 0 1 {margin} 30 Tm (StackBox Quick Notes - Page {index} of {total}) Tj ET"
         )
 
     objects: dict[int, bytes] = {
@@ -332,7 +332,8 @@ def home(request: Request, note: str = "", q: str = "", tag: str = "", new: str 
     <head>
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <title>PDF Notes · stackBox</title>
+      <link rel="icon" href="/favicon.ico" type="image/svg+xml">
+      <title>Quick Notes | StackBox</title>
       <style>
         * {{ box-sizing: border-box; }}
         :root {{ color-scheme: dark; }}
@@ -398,13 +399,13 @@ def home(request: Request, note: str = "", q: str = "", tag: str = "", new: str 
     </head>
     <body>
       <header>
-        <div class="brand"><span class="brand-mark">SB</span>stackBox</div>
+        <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 48 48" width="20" height="20" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="4"><path d="M8 15 24 6l16 9v18l-16 9-16-9zM8 15l16 9 16-9M24 24v18"/></svg></span>StackBox</div>
         <a class="back" href="/">← Back to workspace</a>
       </header>
       <main>
         <div class="topbar">
           <div>
-            <h1>PDF Notes</h1>
+            <h1>Quick Notes</h1>
             <p>Write, organize, and export your notes as clean PDFs.</p>
           </div>
           <div class="top-actions">

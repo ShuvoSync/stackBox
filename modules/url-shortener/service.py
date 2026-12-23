@@ -1,7 +1,9 @@
+import json
 import secrets
 import string
 from html import escape
-from urllib.parse import urlparse
+from pathlib import Path
+from urllib.parse import quote, urlparse
 
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -9,7 +11,26 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 app = FastAPI()
 
 ALPHABET = string.ascii_letters + string.digits
-LINKS: dict[str, dict] = {}
+LINKS_FILE = Path("/app/data/links.json")
+
+
+def load_links() -> dict[str, dict]:
+    LINKS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    if not LINKS_FILE.exists():
+        return {}
+    links = json.loads(LINKS_FILE.read_text())
+    if not isinstance(links, dict):
+        raise ValueError("Stored short links must be a JSON object.")
+    return links
+
+
+def save_links() -> None:
+    temporary_file = LINKS_FILE.with_suffix(".json.tmp")
+    temporary_file.write_text(json.dumps(LINKS, indent=2))
+    temporary_file.replace(LINKS_FILE)
+
+
+LINKS = load_links()
 
 
 def normalize_url(raw_url: str) -> str:
@@ -21,6 +42,10 @@ def normalize_url(raw_url: str) -> str:
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         raise ValueError("Please enter a valid http or https URL.")
+    try:
+        parsed.port
+    except ValueError as exc:
+        raise ValueError("Please enter a valid http or https URL.") from exc
     return url
 
 
@@ -71,12 +96,16 @@ def render_home(request: Request, short_code: str = "", error: str = "", status_
     <html>
     <head>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <title>URL Shortener</title>
+      <link rel="icon" href="/favicon.ico" type="image/svg+xml">
+      <title>URL Shortener | StackBox</title>
       <style>
         * {{ box-sizing: border-box; }}
         body {{ margin: 0; min-height: 100vh; font-family: Inter, system-ui, sans-serif; background: #07111f; color: #e5eef7; }}
         header {{ height: 72px; display: flex; align-items: center; justify-content: space-between; padding: 0 28px; border-bottom: 1px solid rgba(255,255,255,.09); background: #091524; }}
         header a {{ color: #67e8f9; text-decoration: none; font-weight: 700; }}
+        .brand {{ display: flex; align-items: center; gap: 10px; font-weight: 800; }}
+        .brand-mark {{ width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; background: linear-gradient(135deg, #22d3ee, #0ea5e9); color: #07111f; }}
+        .brand-mark svg {{ width: 20px; height: 20px; }}
         main {{ max-width: 900px; margin: 0 auto; padding: 48px 20px; }}
         .panel {{ border: 1px solid rgba(255,255,255,.09); border-radius: 18px; background: #0b1724; padding: 24px; }}
         h1 {{ margin: 0 0 8px; }}
@@ -100,11 +129,11 @@ def render_home(request: Request, short_code: str = "", error: str = "", status_
       </style>
     </head>
     <body>
-      <header><strong>stackBox</strong><a href="/">← Back to workspace</a></header>
+      <header><div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="4"><path d="M8 15 24 6l16 9v18l-16 9-16-9zM8 15l16 9 16-9M24 24v18"/></svg></span>StackBox</div><a href="/">← Back to workspace</a></header>
       <main>
         <div class="panel">
           <h1>URL Shortener</h1>
-          <p class="subtitle">Turn long URLs into short, shareable links.</p>
+          <p class="subtitle">Short links run on this StackBox instance. Keep it running to use them. For a local destination, include its port (for example, http://localhost:8080/quick-notes/).</p>
           <form method="post" action="shorten">
             <input name="url" type="text" placeholder="https://example.com/very/long/path" required />
             <button type="submit">Shorten</button>
@@ -125,8 +154,12 @@ def render_home(request: Request, short_code: str = "", error: str = "", status_
 
 
 @app.get("/", response_class=HTMLResponse)
-def home(request: Request):
-    return render_home(request)
+def home(request: Request, created: str = "", error: str = ""):
+    return render_home(
+        request,
+        short_code=created if created in LINKS else "",
+        error=error,
+    )
 
 
 @app.post("/shorten", response_class=HTMLResponse)
@@ -134,15 +167,19 @@ def shorten(request: Request, url: str = Form(...)):
     try:
         normalized = normalize_url(url)
     except ValueError as exc:
-        return render_home(request, error=str(exc), status_code=400)
+        return RedirectResponse(
+            url=f"./?error={quote(str(exc))}",
+            status_code=303,
+        )
 
     for code, item in LINKS.items():
         if item["url"] == normalized:
-            return render_home(request, short_code=code)
+            return RedirectResponse(url=f"./?created={code}", status_code=303)
 
     code = generate_code()
     LINKS[code] = {"url": normalized, "clicks": 0}
-    return render_home(request, short_code=code)
+    save_links()
+    return RedirectResponse(url=f"./?created={code}", status_code=303)
 
 
 @app.get("/health")
@@ -159,4 +196,5 @@ def redirect(code: str):
             status_code=404,
         )
     item["clicks"] += 1
+    save_links()
     return RedirectResponse(url=item["url"], status_code=307)

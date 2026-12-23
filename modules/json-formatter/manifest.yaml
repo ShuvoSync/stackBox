@@ -1,3 +1,4 @@
 name: json-formatter
+display_name: JSON Formatter
 port: 8002
 health_path: /health

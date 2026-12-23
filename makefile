@@ -1,4 +1,4 @@
-ENGINE ?= $(shell command -v podman >/dev/null 2>&1 && echo podman || echo docker)
+ENGINE ?= $(shell command -v docker >/dev/null 2>&1 && echo docker || (command -v podman >/dev/null 2>&1 && echo podman) || echo docker)
 
 ifeq ($(ENGINE),podman)
 	CONTAINER_SOCKET ?= /run/user/$(shell id -u)/podman/podman.sock
@@ -6,14 +6,16 @@ else
 	CONTAINER_SOCKET ?= /var/run/docker.sock
 endif
 
-COMPOSE := CONTAINER_SOCKET=$(CONTAINER_SOCKET) CONTAINER_ENGINE=$(ENGINE) $(ENGINE) compose
+COMPOSE_CLI ?= $(shell if $(ENGINE) compose version >/dev/null 2>&1; then echo "$(ENGINE) compose"; elif command -v $(ENGINE)-compose >/dev/null 2>&1; then echo "$(ENGINE)-compose"; fi)
+CONTAINER_CLI ?= $(if $(filter $(ENGINE),docker podman),$(ENGINE),docker)
+COMPOSE := CONTAINER_SOCKET=$(CONTAINER_SOCKET) CONTAINER_ENGINE=$(ENGINE) CONTAINER_CLI=$(CONTAINER_CLI) $(COMPOSE_CLI)
 BASE_IMAGE := localhost/stackbox-module-base:latest
 
 .PHONY: help socket base up down restart logs clean
 
 help:
 	@echo "stackBox targets (detected engine: $(ENGINE)):"
-	@echo "  make socket   - Enable user Podman socket (Podman only)"
+	@echo "  make socket   - Enable the container engine socket when supported"
 	@echo "  make base     - Build the shared Python module base image"
 	@echo "  make up       - Build and start stackBox in detached mode"
 	@echo "  make down     - Stop and remove stackBox core containers"
@@ -25,14 +27,15 @@ socket:
 ifeq ($(ENGINE),podman)
 	systemctl --user enable --now podman.socket
 else
-	@echo "Using Docker socket at $(CONTAINER_SOCKET)"
+	@echo "Using container engine socket at $(CONTAINER_SOCKET)"
 endif
 
 base:
 	$(ENGINE) build -f modules/base/Containerfile -t $(BASE_IMAGE) modules/base
 
-up: base
-	$(COMPOSE) up -d --build
+up: socket base
+	$(COMPOSE) up -d --build --force-recreate
+	@printf '%s\n' "$(ENGINE)" > .stackbox-engine
 	@echo "stackBox running at http://localhost:8080/"
 
 down:
@@ -51,4 +54,4 @@ clean:
 	-for img in $$($(ENGINE) images --format "{{.Repository}}:{{.Tag}}" | grep "^localhost/stackbox-"); do \
 		$(ENGINE) rmi -f "$$img"; \
 	done
-	rm -f controller/state/*.json controller/state/*.tmp proxy/*.tmp
+	rm -f .stackbox-engine controller/state/*.json controller/state/*.tmp proxy/*.tmp

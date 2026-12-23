@@ -1,3 +1,5 @@
 name: url-shortener
+display_name: URL Shortener
 port: 8004
 health_path: /health
+persistent_data: true

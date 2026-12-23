@@ -1,3 +1,4 @@
 name: expense-tracker
+display_name: Expense Tracker
 port: 8003
 health_path: /health
