@@ -14,12 +14,16 @@ def home(formatted: str = ""):
     <html>
     <head>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <title>JSON Formatter</title>
+      <link rel="icon" href="/favicon.ico" type="image/svg+xml">
+      <title>JSON Formatter | StackBox</title>
       <style>
         * {{ box-sizing: border-box; }}
         body {{ margin: 0; min-height: 100vh; font-family: Inter, system-ui, sans-serif; background: #07111f; color: #e5eef7; }}
         header {{ height: 72px; display: flex; align-items: center; justify-content: space-between; padding: 0 28px; border-bottom: 1px solid rgba(255,255,255,.09); background: #091524; }}
         header a {{ color: #67e8f9; text-decoration: none; font-weight: 700; }}
+        .brand {{ display: flex; align-items: center; gap: 10px; font-weight: 800; }}
+        .brand-mark {{ width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; background: linear-gradient(135deg, #22d3ee, #0ea5e9); color: #07111f; }}
+        .brand-mark svg {{ width: 20px; height: 20px; }}
         main {{ max-width: 900px; margin: 0 auto; padding: 48px 20px; }}
         .panel {{ border: 1px solid rgba(255,255,255,.09); border-radius: 18px; background: #0b1724; padding: 24px; }}
         h1 {{ margin: 0 0 8px; }}
@@ -34,7 +38,7 @@ def home(formatted: str = ""):
       </style>
     </head>
     <body>
-      <header><strong>stackBox</strong><a href="/">← Back to workspace</a></header>
+      <header><div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="4"><path d="M8 15 24 6l16 9v18l-16 9-16-9zM8 15l16 9 16-9M24 24v18"/></svg></span>StackBox</div><a href="/">← Back to workspace</a></header>
       <main>
         <div class="panel">
           <h1>JSON Formatter</h1>

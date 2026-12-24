@@ -1,6 +1,6 @@
 [Desktop Entry]
-Name=stackBox
-Comment=Start the stackBox local workspace
+Name=StackBox
+Comment=Start the StackBox local workspace
 Type=Application
 Terminal=true
 Exec=bash -c 'cd "$(dirname "$1")" && ./start-stackbox.sh' bash %k

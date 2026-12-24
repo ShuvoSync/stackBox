@@ -1,3 +1,4 @@
 name: quick-notes
+display_name: Quick Notes
 port: 8001
 health_path: /health

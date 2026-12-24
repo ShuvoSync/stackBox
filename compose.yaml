@@ -19,16 +19,16 @@ services:
       dockerfile: Containerfile
     container_name: stackbox-controller
     environment:
-      - HOST_STACKBOX_DIR=${PWD}
-      - CONTAINER_ENGINE=${CONTAINER_ENGINE:-podman}
+      - DOCKER_HOST=unix:///run/container.sock
       - CONTAINER_HOST=unix:///run/container.sock
+      - CONTAINER_CLI=${CONTAINER_CLI:-docker}
       - PROXY_CONTAINER=stackbox-edge-proxy
       - CONTAINER_NETWORK=stackbox-net
     volumes:
       - ./proxy:/app/proxy:Z
       - ./modules:/app/modules:Z
       - ./controller/state:/app/state:Z
-      - ${CONTAINER_SOCKET:-/run/podman/podman.sock}:/run/container.sock:Z
+      - ${CONTAINER_SOCKET:-/var/run/docker.sock}:/run/container.sock:Z
     networks:
       - stackbox-net
 
